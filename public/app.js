@@ -183,6 +183,7 @@
     }
     if (!listening) { stream.getTracks().forEach((t) => t.stop()); stream = null; return; }
     ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    await ctx.resume();
     const source = ctx.createMediaStreamSource(stream);
     analyser = ctx.createAnalyser();
     analyser.fftSize = 32768;
