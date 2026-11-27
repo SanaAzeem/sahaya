@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sahaya Dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, Arial, sans-serif;
+    background: linear-gradient(160deg, #0f172a, #1e1b4b);
+    color: #e5e7eb;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  .sub { color: #94a3b8; margin: 0 0 18px; font-size: 14px; }
+  .calls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+  .calls a {
+    flex: 1; min-width: 150px; text-align: center; text-decoration: none;
+    padding: 14px; border-radius: 12px; font-weight: 700; color: #fff;
+  }
+  .c112 { background: #dc2626; }
+  .c181 { background: #7c3aed; }
+  .note { color: #94a3b8; font-size: 12px; margin: -10px 0 20px; }
+  .card {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 14px; padding: 14px 16px; margin-bottom: 12px;
+  }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .title { font-weight: 700; }
+  .time { color: #94a3b8; font-size: 13px; }
+  .reason { margin: 8px 0; font-size: 14px; word-break: break-word; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .b { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #334155; }
+  .b.good { background: #166534; }
+  .b.warn { background: #b45309; }
+  .b.bad { background: #991b1b; }
+  .map a { color: #7dd3fc; font-size: 14px; }
+  .empty { text-align: center; color: #94a3b8; padding: 40px 0; }
+  .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .bar span { color: #94a3b8; font-size: 13px; }
+  a.back { color: #7dd3fc; font-size: 14px; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/">&larr; Back to Sahaya</a>
+  <h1>Sahaya Dashboard</h1>
+  <p class="sub">Event log. It refreshes by itself every 3 seconds.</p>
+
+  <div class="calls">
+    <a class="c112" href="tel:112">📞 Call 112 (Emergency)</a>
+    <a class="c181" href="tel:181">📞 Call 181 (Women helpline)</a>
+  </div>
+  <p class="note">Sahaya never calls by itself. You tap the button to call.</p>
+
+  <div class="bar"><strong>Events</strong><span id="status">Loading...</span></div>
+  <div id="list"></div>
+</div>
+
+<script>
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
+
+function badge(list, text, cls) {
+  list.appendChild(el('span', 'b ' + (cls || ''), text));
+}
+
+function render(events) {
+  var list = document.getElementById('list');
+  list.textContent = '';
+  if (!events.length) {
+    list.appendChild(el('div', 'empty', 'No alerts yet. Everything is quiet.'));
+    return;
+  }
+  events.forEach(function (ev) {
+    var card = el('div', 'card');
+
+    var top = el('div', 'top');
+    top.appendChild(el('span', 'title', '🚨 Alert #' + ev.id));
+    top.appendChild(el('span', 'time', ev.time));
+    card.appendChild(top);
+
+    card.appendChild(el('div', 'reason', 'Reason: ' + ev.reason));
+
+    var badges = el('div', 'badges');
+    if (ev.telegram === 'sent') badge(badges, 'Telegram sent', 'good');
+    else badge(badges, 'Telegram: ' + ev.telegram, 'bad');
+    if (ev.updates) badge(badges, 'Live updates: ' + ev.updates, 'good');
+    if (ev.onTheWay) badge(badges, 'On the way: ' + ev.onTheWay, 'good');
+    if (ev.escalated) badge(badges, 'Escalated to contact 2 at ' + ev.escalated, 'warn');
+    if (ev.safe) badge(badges, 'Tracking stopped at ' + ev.safe, '');
+    if (!ev.onTheWay && !ev.escalated && !ev.safe) badge(badges, 'Waiting for a response', 'warn');
+    card.appendChild(badges);
+
+    var map = el('div', 'map');
+    if (ev.mapLink) {
+      var a = el('a', '', '📍 Open last location in Google Maps');
+      a.href = ev.mapLink;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      map.appendChild(a);
+    } else {
+      map.appendChild(el('span', 'time', 'Location not available'));
+    }
+    card.appendChild(map);
+
+    list.appendChild(card);
+  });
+}
+
+async function refresh() {
+  try {
+    var r = await fetch('/events');
+    var events = await r.json();
+    render(events);
+    document.getElementById('status').textContent =
+      'Updated ' + new Date().toLocaleTimeString('en-IN');
+  } catch (e) {
+    document.getElementById('status').textContent = 'Server not reachable';
+  }
+}
+
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

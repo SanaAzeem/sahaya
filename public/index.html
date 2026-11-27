@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>Sahaya</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --card: rgba(255, 255, 255, 0.06);
+    --line: rgba(255, 255, 255, 0.12);
+    --text: #eef1ff;
+    --muted: #9aa4c7;
+    --accent: #ff4d6d;
+    --accent2: #7c5cff;
+    --ok: #2ee59d;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(124, 92, 255, 0.35), transparent 60%),
+      radial-gradient(800px 500px at 100% 10%, rgba(255, 77, 109, 0.25), transparent 60%),
+      var(--bg);
+    padding: 24px 20px;
+  }
+  .wrap { max-width: 520px; margin: 0 auto; }
+
+  header { text-align: center; padding-top: 12px; }
+  .brand {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 1.9rem; font-weight: 800; letter-spacing: 0.02em;
+  }
+  .logo {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(145deg, var(--accent2), var(--accent));
+    box-shadow: 0 6px 20px rgba(124, 92, 255, 0.5);
+  }
+  .tagline { margin-top: 8px; color: var(--muted); font-size: 1rem; }
+
+  .stage { text-align: center; }
+  .orb-wrap {
+    position: relative; width: 230px; height: 230px;
+    margin: 40px auto 20px; display: grid; place-items: center;
+  }
+  .ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 2px solid var(--ok); opacity: 0;
+  }
+  .on .ring { animation: pulse 2.4s ease-out infinite; }
+  .on .ring:nth-child(2) { animation-delay: 0.8s; }
+  .on .ring:nth-child(3) { animation-delay: 1.6s; }
+  @keyframes pulse {
+    0%   { transform: scale(0.7); opacity: 0.7; }
+    100% { transform: scale(1.5); opacity: 0; }
+  }
+  .orb {
+    position: relative; width: 175px; height: 175px; border-radius: 50%;
+    border: 0; cursor: pointer; color: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    font-size: 1rem; font-weight: 800; letter-spacing: 0.08em;
+    background: linear-gradient(145deg, var(--accent2), var(--accent));
+    box-shadow: 0 20px 60px rgba(124, 92, 255, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+    transition: transform 0.15s, background 0.3s, box-shadow 0.3s;
+  }
+  .orb:active { transform: scale(0.96); }
+  .on .orb {
+    background: linear-gradient(145deg, #12c98a, var(--ok));
+    color: #06281c;
+    box-shadow: 0 20px 60px rgba(46, 229, 157, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.4);
+  }
+
+  .status {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 16px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line);
+    font-size: 0.95rem; color: var(--muted);
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #6b7394; }
+  .on .dot { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  .hint { margin-top: 12px; font-size: 0.85rem; color: var(--muted); }
+
+  .cards { display: grid; gap: 12px; margin-top: 40px; }
+  .card {
+    display: flex; gap: 14px; align-items: center;
+    padding: 16px; border-radius: 18px;
+    background: var(--card); border: 1px solid var(--line);
+    backdrop-filter: blur(10px);
+  }
+  .num {
+    flex: none; width: 38px; height: 38px; border-radius: 12px;
+    display: grid; place-items: center; font-weight: 800;
+    background: linear-gradient(145deg, var(--accent2), var(--accent));
+  }
+  .card h3 { font-size: 1rem; margin-bottom: 2px; }
+  .card p { font-size: 0.88rem; color: var(--muted); line-height: 1.4; }
+
+  footer { margin-top: 36px; text-align: center; font-size: 0.8rem; color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .on .ring { animation: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand"><span class="logo"></span>Sahaya</div>
+      <p class="tagline">Help, without touching your phone</p>
+    </header>
+
+    <main class="stage" id="stage">
+      <div class="orb-wrap">
+        <span class="ring"></span><span class="ring"></span><span class="ring"></span>
+        <button class="orb" id="orb" type="button">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+            <path d="M5 11a7 7 0 0 0 14 0M12 18v4"></path>
+          </svg>
+          <span id="orbText">START</span>
+        </button>
+      </div>
+      <div class="status"><span class="dot"></span><span id="statusText">Guard mode is off</span></div>
+      <p class="hint">Demo screen. Microphone listening arrives in the next steps.</p>
+
+      <section class="cards">
+        <div class="card">
+          <div class="num">1</div>
+          <div><h3>Listens</h3><p>The microphone keeps listening for screams and calls for help.</p></div>
+        </div>
+        <div class="card">
+          <div class="num">2</div>
+          <div><h3>Decides</h3><p>One combined score and a 10-second cancel countdown cut false alarms.</p></div>
+        </div>
+        <div class="card">
+          <div class="num">3</div>
+          <div><h3>Alerts</h3><p>Your contacts get a Telegram message with your live location.</p></div>
+        </div>
+      </section>
+    </main>
+
+    <footer>Team ARISE · Next Gen Buildathon</footer>
+  </div>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="alert.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
