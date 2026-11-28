@@ -67,6 +67,19 @@
   let remaining = 0, cdTimer = null;
   const events = [];
 
+    let wakeLock = null;
+  async function keepScreenOn() {
+    try {
+      if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+    } catch (e) { console.error('Wake lock failed', e); }
+  }
+  function releaseScreen() {
+    if (wakeLock) { wakeLock.release(); wakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (listening && document.visibilityState === 'visible') keepScreenOn();
+  });
+
   function setUI(on) {
     stage.classList.toggle('on', on);
     orbText.textContent = on ? 'GUARDING' : 'START';
@@ -184,6 +197,7 @@
     if (!listening) { stream.getTracks().forEach((t) => t.stop()); stream = null; return; }
     ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
     await ctx.resume();
+    keepScreenOn();
     const source = ctx.createMediaStreamSource(stream);
     analyser = ctx.createAnalyser();
     analyser.fftSize = 32768;
@@ -275,6 +289,7 @@
   }
 
   function stopMic() {
+  releaseScreen();
     listening = false;
     setUI(false);
     if (raf) cancelAnimationFrame(raf);
