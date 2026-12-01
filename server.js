@@ -2,7 +2,8 @@ require('dotenv').config();
 const express = require('express');
 
 const app = express();
-app.use(express.json());
+app.set('trust proxy', 1);   // Render sits behind a proxy, so req.ip is the real visitor
+app.use(express.json({ limit: '10kb' }));
 app.use(express.static('public'));
 
 // ---------- Telegram setup (reads the secrets from the .env file) ----------
@@ -137,13 +138,40 @@ async function handleAlert(info) {
   return event;
 }
 
+// ---------- simple protection (so strangers cannot spam or read alerts) ----------
+// Set ADMIN_KEY on Render. Then /events and /test-alert need ?key=YOUR_KEY.
+// If ADMIN_KEY is not set, they stay open (handy on your own laptop).
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
+function guard(req, res, next) {
+  if (!ADMIN_KEY || req.query.key === ADMIN_KEY) return next();
+  res.status(403).json({ ok: false, error: 'forbidden' });
+}
+
+// at most `max` calls per `windowMs` from one visitor
+const hits = new Map();
+function limit(max, windowMs) {
+  return (req, res, next) => {
+    const now = Date.now();
+    const list = (hits.get(req.ip) || []).filter((t) => now - t < windowMs);
+    if (list.length >= max) return res.status(429).json({ ok: false, error: 'too many requests' });
+    list.push(now);
+    hits.set(req.ip, list);
+    next();
+  };
+}
+setInterval(() => hits.clear(), 10 * 60 * 1000);
+
+const validLat = (v) => typeof v === 'number' && Math.abs(v) <= 90;
+const validLon = (v) => typeof v === 'number' && Math.abs(v) <= 180;
+
 // ---------- routes ----------
-app.post('/alert', async (req, res) => {
+app.get('/health', (req, res) => res.json({ ok: true }));   // for keep-alive pings
+app.post('/alert', limit(8, 60 * 1000), async (req, res) => {
   const b = req.body || {};
   const event = await handleAlert({
     reason: String(b.reason || '').slice(0, 200),
-    lat: typeof b.lat === 'number' ? b.lat : null,
-    lon: typeof b.lon === 'number' ? b.lon : null
+    lat: validLat(b.lat) ? b.lat : null,
+    lon: validLon(b.lon) ? b.lon : null
   });
   res.json(event);
 });
@@ -152,7 +180,7 @@ app.post('/alert', async (req, res) => {
 app.post('/location', async (req, res) => {
   const b = req.body || {};
   const event = events.find((e) => e.id === Number(b.id));
-  if (!event || typeof b.lat !== 'number' || typeof b.lon !== 'number') {
+  if (!event || !validLat(b.lat) || !validLon(b.lon)) {
     return res.status(400).json({ ok: false });
   }
   event.lat = b.lat;
@@ -199,11 +227,11 @@ app.post('/stop', async (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/test-alert', async (req, res) => {
+app.get('/test-alert', guard, limit(5, 60 * 1000), async (req, res) => {
   res.json(await handleAlert({ reason: 'Test alert from the browser' }));
 });
 
-app.get('/events', (req, res) => {
+app.get('/events', guard, (req, res) => {
   res.json(events);
 });
 

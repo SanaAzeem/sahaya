@@ -3,10 +3,11 @@
   const MEDIUM = 0.13;     // scream score that starts the countdown
   const HIGH = 0.60;       // scream score that alerts instantly
   const LOUD_GATE = 25;    // sounds quieter than this (loudness %) are ignored
-  const COUNTDOWN = 10;    // seconds to cancel a false alarm
+  const COUNTDOWN = 4;     // seconds to cancel a false alarm
   const COOLDOWN_MS = 15000; // pause after an alert or cancel
 
   const MODEL_URLS = [
+    ['/model/model.json', {}],   // self-hosted copy (see scripts/fetch-model.js)
     ['https://tfhub.dev/google/tfjs-model/yamnet/tfjs/1', { fromTFHub: true }],
     ['https://www.kaggle.com/models/google/yamnet/tfJs/tfjs/1', { fromTFHub: true }]
   ];
@@ -20,22 +21,20 @@
   const statusText = document.getElementById('statusText');
   const hint = document.querySelector('.hint');
 
-  // ---------- panel under the hint text ----------
+  // ---------- live readout under the hint text ----------
   const panel = document.createElement('div');
-  panel.style.cssText = 'margin:22px auto 0;max-width:340px;text-align:left;';
-  const barBox = 'position:relative;height:14px;border-radius:999px;background:rgba(255,255,255,0.1);overflow:hidden;';
-  const rowCss = 'display:flex;justify-content:space-between;font-size:0.85rem;color:#9aa4c7;margin:0 0 6px;';
-  const mark = (p) => '<div style="position:absolute;top:0;bottom:0;left:' + p + '%;width:2px;background:rgba(255,255,255,0.7);"></div>';
+  panel.className = 'pn';
+  const mark = (p) => '<b style="left:' + p + '%"></b>';
   panel.innerHTML =
-    '<div style="' + rowCss + '"><span>Loudness</span><span id="levelNum">0%</span></div>' +
-    '<div style="' + barBox + '"><div id="levelBar" style="height:100%;width:0%;border-radius:999px;background:#2ee59d;transition:width 0.08s;"></div>' + mark(LOUD_GATE) + '</div>' +
-    '<div style="' + rowCss + 'margin-top:18px;"><span>Alert score (scream, only when loud)</span><span id="scoreNum">0%</span></div>' +
-    '<div style="' + barBox + '"><div id="scoreBar" style="height:100%;width:0%;border-radius:999px;background:#7c5cff;transition:width 0.2s;"></div>' + mark(MEDIUM * 100) + mark(HIGH * 100) + '</div>' +
-    '<p id="heardText" style="margin-top:14px;font-size:0.95rem;">Hearing: -</p>' +
-    '<p id="decisionText" style="margin-top:4px;font-size:0.9rem;color:#2ee59d;">Waiting</p>' +
-    '<p id="peakText" style="margin-top:4px;font-size:0.85rem;color:#9aa4c7;">Highest alert score: 0%</p>' +
-    '<p id="modelText" style="margin-top:10px;font-size:0.85rem;color:#9aa4c7;"></p>' +
-    '<div id="logBox" style="margin-top:14px;font-size:0.82rem;color:#9aa4c7;"></div>';
+    '<div class="row"><span>Loudness</span><span id="levelNum">0%</span></div>' +
+    '<div class="bar"><em id="levelBar" style="background:#4dffb8"></em>' + mark(LOUD_GATE) + '</div>' +
+    '<div class="row gap"><span>Scream score (when loud)</span><span id="scoreNum">0%</span></div>' +
+    '<div class="bar"><em id="scoreBar" style="background:#a97dff"></em>' + mark(MEDIUM * 100) + mark(HIGH * 100) + '</div>' +
+    '<p id="heardText">Hearing: -</p>' +
+    '<p id="decisionText" style="color:#4dffb8">Waiting</p>' +
+    '<p id="peakText" class="s">Highest alert score: 0%</p>' +
+    '<p id="modelText" class="s"></p>' +
+    '<div id="logBox"></div>';
   hint.insertAdjacentElement('afterend', panel);
 
   const $ = (id) => panel.querySelector('#' + id);
@@ -44,20 +43,24 @@
   const heardText = $('heardText'), peakText = $('peakText'), modelText = $('modelText');
   const decisionText = $('decisionText'), logBox = $('logBox');
 
-  // ---------- full-screen overlay for countdown and alert ----------
+  // ---------- full-screen countdown and alert screen (looks are in index.html) ----------
   const overlay = document.createElement('div');
-  overlay.style.cssText =
-    'position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;' +
-    'justify-content:center;gap:14px;text-align:center;padding:24px;background:rgba(11,16,32,0.96);';
+  overlay.className = 'ov';
+  overlay.setAttribute('role', 'alertdialog');
   overlay.innerHTML =
-    '<div id="ovTitle" style="font-size:1.3rem;font-weight:800;color:#ff4d6d;"></div>' +
-    '<div id="ovNum" style="font-size:6.5rem;font-weight:800;line-height:1;"></div>' +
-    '<div id="ovText" style="max-width:320px;color:#9aa4c7;"></div>' +
-    '<button id="ovBtn" type="button" style="margin-top:12px;padding:16px 44px;border:0;border-radius:999px;' +
-    'font-size:1.1rem;font-weight:800;color:#fff;cursor:pointer;background:linear-gradient(145deg,#7c5cff,#ff4d6d);"></button>';
+    '<svg class="ovscene" viewBox="0 0 600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+    '<defs><g id="ovfig"><ellipse cx="-3" cy="-330" rx="15" ry="19"/><path d="M-2 -332C22 -338 48 -332 74 -314C50 -322 30 -318 -2 -318Z"/><path d="M-2 -322C22 -324 44 -316 64 -300C42 -308 26 -306 -2 -310Z"/><path d="M-2 -344C22 -354 46 -350 66 -340C46 -342 28 -338 -2 -332Z"/><path d="M-8 -312C-8 -304 -8 -298 -12 -293C-22 -288 -28 -280 -28 -266C-28 -250 -26 -236 -24 -222C-34 -210 -42 -196 -44 -180L-36 -178C-34 -190 -30 -198 -20 -206C-18 -190 -18 -170 -20 -150C-24 -130 -30 -100 -38 -72C-38 -50 -36 -28 -32 -12C-42 -10 -52 -6 -54 0L-22 0C-22 -24 -20 -46 -14 -66C-10 -48 -2 -28 6 -10L2 0L28 0C30 -8 28 -12 24 -16C20 -34 20 -52 24 -68C46 -72 74 -86 98 -110C80 -112 66 -118 56 -128C40 -140 34 -160 32 -190C32 -220 30 -250 24 -272C20 -282 12 -290 6 -298C6 -304 4 -310 4 -312Z"/></g><radialGradient id="ovvp"><stop offset="0" stop-color="#a97dff" stop-opacity=".4"/>' +
+    '<stop offset="1" stop-color="#a97dff" stop-opacity="0"/></radialGradient></defs>' +
+    '<circle cx="300" cy="380" r="300" fill="url(#ovvp)"/><path class="ovgr" d="M300 380L-900 1000M300 380L-600 1000M300 380L-300 1000M300 380L0 1000M300 380L150 1000M300 380L300 1000M300 380L450 1000M300 380L600 1000M300 380L900 1000M300 380L1200 1000M300 380L1500 1000M0 140L300 380M600 100L300 380M-200 398H800M-200 420H800M-200 448H800M-200 486H800M-200 540H800M-200 616H800M-200 720H800M-200 860H800M-200 1000H800"/>' +
+    '<g transform="translate(300 543) scale(.5)"><use class="ovfg" href="#ovfig"/></g></svg>' +
+    '<div class="ovvg"></div><div class="ovalarm"></div><div class="ovflash"></div>' +
+    '<div id="ovTitle" class="ovtitle"></div><div id="ovNum" class="ovnum"></div>' +
+    '<div class="ovbot"><div id="ovText" class="ovtext"></div><button id="ovBtn" class="ovbtn" type="button"></button></div>';
   document.body.appendChild(overlay);
   const ovTitle = overlay.querySelector('#ovTitle'), ovNum = overlay.querySelector('#ovNum');
   const ovText = overlay.querySelector('#ovText'), ovBtn = overlay.querySelector('#ovBtn');
+  function setOv(m) { overlay.className = 'ov ' + m; overlay.style.setProperty('--cd', COUNTDOWN + 's'); }
+  function tickNum() { ovNum.classList.remove('tk'); void ovNum.offsetWidth; ovNum.classList.add('tk'); }
 
   // ---------- state ----------
   let listening = false;
@@ -96,6 +99,7 @@
   // ---------- countdown and alert ----------
   function startCooldown() {
     state = 'cooldown';
+    setOv('');
     overlay.style.display = 'none';
     setTimeout(() => { if (state === 'cooldown') state = 'idle'; }, COOLDOWN_MS);
   }
@@ -104,17 +108,18 @@
     state = 'countdown';
     remaining = COUNTDOWN;
     ovTitle.textContent = 'POSSIBLE EMERGENCY HEARD';
-    ovTitle.style.color = '#ffd166';
+    ovTitle.style.color = '#ff9a3c';
     ovNum.textContent = remaining;
     ovText.textContent = 'Alert will be sent when the countdown ends. Press Cancel if this is a false alarm.';
     ovBtn.textContent = 'CANCEL';
     ovBtn.onclick = cancelCountdown;
     overlay.style.display = 'flex';
+    setOv('count'); tickNum();
     logEvent('Countdown started');
     if (navigator.vibrate) navigator.vibrate(200);
     cdTimer = setInterval(() => {
       remaining -= 1;
-      ovNum.textContent = remaining;
+      ovNum.textContent = remaining; tickNum();
       if (navigator.vibrate) navigator.vibrate(100);
       if (remaining <= 0) {
         clearInterval(cdTimer); cdTimer = null;
@@ -134,27 +139,36 @@
     state = 'alerted';
     logEvent('ALERT TRIGGERED: ' + reason);
     ovTitle.textContent = 'ALERT TRIGGERED';
-    ovTitle.style.color = '#ff4d6d';
+    ovTitle.style.color = '#ff3d6e';
     ovNum.textContent = '!';
     ovText.textContent = 'Demo mode: the Telegram message will be connected in a later step. (' + reason + ')';
     ovBtn.textContent = 'BACK TO LISTENING';
     ovBtn.onclick = startCooldown;
     overlay.style.display = 'flex';
+    setOv('hit');
     if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
     ovText.textContent = 'Sending alert to your contact...';
     window.sendSahayaAlert(reason).then((ev) => {
       ovText.textContent = ev.telegram === 'sent'
         ? 'Alert sent to your contact on Telegram. (' + reason + ')'
         : 'Alert was not delivered: ' + ev.telegram;
+      if (ev.telegram === 'sent') setOv('sent');
       logEvent('Telegram: ' + ev.telegram);
     });  }
 
   // ---------- load the sound model (only once) ----------
   async function loadModel() {
     if (model && names) return;
-    modelText.style.color = '#9aa4c7';
+    modelText.style.color = '#9d98c0';
     modelText.textContent = 'Loading sound model... the first time can take up to a minute.';
-    const csv = await (await fetch(CLASS_MAP_URL)).text();
+    let csv = '';
+    for (const u of ['/yamnet_class_map.csv', CLASS_MAP_URL]) {
+      try {
+        const r = await fetch(u);
+        if (r.ok) { csv = await r.text(); if (csv.trim()) break; }
+      } catch (e) { /* try the next source */ }
+    }
+    if (!csv.trim()) throw new Error('Could not load the class list');
     names = csv.trim().split('\n').slice(1).map((line) => {
       const m = line.replace(/\r/g, '').match(/^(\d+),([^,]*),(.*)$/);
       return m ? m[3].replace(/^"|"$/g, '') : '';
@@ -208,7 +222,7 @@
     try {
       await loadModel();
     } catch (e) {
-      modelText.style.color = '#ff4d6d';
+      modelText.style.color = '#ff3d6e';
       modelText.textContent = 'Model failed to load: ' + (e && e.message ? e.message : e);
       return;
     }
@@ -221,8 +235,9 @@
     analyser.getFloatTimeDomainData(big);
     const pct = loudnessPct(big.subarray(big.length - 1024));
     levelBar.style.width = pct + '%';
-    levelBar.style.background = pct < 50 ? '#2ee59d' : pct < 75 ? '#ffd166' : '#ff4d6d';
+    levelBar.style.background = pct < 50 ? '#4dffb8' : pct < 75 ? '#ff9a3c' : '#ff3d6e';
     levelNum.textContent = pct + '%';
+    stage.style.setProperty('--lv', Math.min(1, pct / 80).toFixed(2));
     raf = requestAnimationFrame(draw);
   }
 
@@ -263,26 +278,26 @@
       if (state === 'idle') {
         if (!gated) {
           decisionText.textContent = 'Too quiet, ignored';
-          decisionText.style.color = '#9aa4c7';
+          decisionText.style.color = '#9d98c0';
         } else if (score >= HIGH) {
           decisionText.textContent = 'High score: instant alert';
-          decisionText.style.color = '#ff4d6d';
+          decisionText.style.color = '#ff3d6e';
           triggerAlert('High scream score ' + pct + '%');
         } else if (score >= MEDIUM) {
           decisionText.textContent = 'Medium score: countdown';
-          decisionText.style.color = '#ffd166';
+          decisionText.style.color = '#ff9a3c';
           startCountdown();
         } else {
           decisionText.textContent = 'Normal';
-          decisionText.style.color = '#2ee59d';
+          decisionText.style.color = '#4dffb8';
         }
       } else {
         decisionText.textContent = 'Paused (' + state + ')';
-        decisionText.style.color = '#9aa4c7';
+        decisionText.style.color = '#9d98c0';
       }
     } catch (e) {
       console.error(e);
-      modelText.style.color = '#ff4d6d';
+      modelText.style.color = '#ff3d6e';
       modelText.textContent = 'Listening error: ' + (e && e.message ? e.message : e);
     }
     busy = false;
@@ -300,11 +315,11 @@
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (ctx) ctx.close();
     stream = ctx = analyser = raf = timer = null;
-    levelBar.style.width = '0%'; levelNum.textContent = '0%';
+    levelBar.style.width = '0%'; levelNum.textContent = '0%'; stage.style.setProperty('--lv', '0');
     scoreBar.style.width = '0%'; scoreNum.textContent = '0%';
     heardText.textContent = 'Hearing: -';
     decisionText.textContent = 'Waiting';
-    decisionText.style.color = '#9aa4c7';
+    decisionText.style.color = '#9d98c0';
     hint.textContent = 'Guard mode is off.';
   }
 
