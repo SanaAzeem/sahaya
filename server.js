@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const crypto = require('crypto');
 
 const app = express();
 app.set('trust proxy', 1);   // Render sits behind a proxy, so req.ip is the real visitor
@@ -35,6 +36,20 @@ async function tg(method, body) {
 
 function nowIST() {
   return new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+}
+
+// ---------- short sound clip after an alert ----------
+const audioKeys = new Map();    // alert id -> secret key (only the phone that raised the alert knows it)
+const audioClips = new Map();   // alert id -> clip (kept in memory for 30 minutes, never saved to disk)
+
+async function sendAudio(chatId, buf, id) {
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  form.append('caption', '🎙️ Sahaya: about 10 seconds of sound recorded after alert #' + id);
+  form.append('audio', new Blob([buf], { type: 'audio/mp4' }), 'sahaya-alert-' + id + '.m4a');
+  const r = await fetch('https://api.telegram.org/bot' + TOKEN + '/sendAudio', { method: 'POST', body: form });
+  const data = await r.json();
+  if (!data.ok) throw new Error(data.description || 'Telegram error');
 }
 
 // ---------- event log (kept in memory while the server runs) ----------
@@ -75,6 +90,11 @@ async function escalate(event) {
         }
       });
       event.escalationStatus = 'sent';
+      const clip = audioClips.get(event.id);
+      if (clip && contact2 !== CHAT_ID) {
+        try { await sendAudio(contact2, clip, event.id); }
+        catch (e2) { console.error('Audio to contact 2 failed:', e2.message); }
+      }
     } catch (e) {
       event.escalationStatus = 'failed: ' + e.message;
       console.error('Escalation failed:', e.message);
@@ -109,7 +129,8 @@ async function handleAlert(info) {
     onTheWay: null,
     safe: null,
     escalated: null,
-    escalationStatus: null
+    escalationStatus: null,
+    audio: null
   };
   events.unshift(event);
 
@@ -173,7 +194,10 @@ app.post('/alert', limit(8, 60 * 1000), async (req, res) => {
     lat: validLat(b.lat) ? b.lat : null,
     lon: validLon(b.lon) ? b.lon : null
   });
-  res.json(event);
+  const audioKey = crypto.randomBytes(12).toString('hex');
+  audioKeys.set(event.id, audioKey);
+  setTimeout(() => audioKeys.delete(event.id), 10 * 60 * 1000);
+  res.json({ ...event, audioKey: audioKey });
 });
 
 // Live location: the page calls this every 30 seconds after an alert
@@ -224,6 +248,34 @@ app.post('/stop', async (req, res) => {
       }
     }
   }
+  res.json({ ok: true });
+});
+
+// The phone sends one short clip (about 10 seconds) after an alert.
+// It needs the alert id and the secret key from the /alert answer. One clip per alert.
+app.post('/audio', limit(6, 60 * 1000), express.raw({ type: () => true, limit: '1mb' }), async (req, res) => {
+  const id = Number(req.get('x-alert-id'));
+  const key = String(req.get('x-alert-key') || '');
+  const event = events.find((e) => e.id === id);
+  if (!event || !key || audioKeys.get(id) !== key) return res.status(403).json({ ok: false });
+  if (event.audio) return res.status(409).json({ ok: false, error: 'already received' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length < 1000) return res.status(400).json({ ok: false, error: 'bad audio' });
+
+  event.audio = 'received ' + nowIST();   // blocks repeats straight away
+  audioClips.set(id, buf);
+  setTimeout(() => audioClips.delete(id), 30 * 60 * 1000);
+
+  if (telegramReady) {
+    try {
+      await sendAudio(CHAT_ID, buf, id);
+      event.audio = 'sent ' + nowIST();
+    } catch (e) {
+      event.audio = 'failed: ' + e.message;
+      console.error('Audio send failed:', e.message);
+    }
+  }
+  console.log('Alert #' + id + ' -> audio ' + event.audio);
   res.json({ ok: true });
 });
 
