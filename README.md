@@ -118,4 +118,8 @@ You need Node.js 18 or newer and a Telegram bot from [@BotFather](https://t.me/B
 | **Shishir** | Feature design |
 | **Mokshith** | Feature design |
 
-**Demo video:** coming soon
+## Demo video
+
+[![Sahaya demo video](https://img.youtube.com/vi/9ffkTs5PXz8/hqdefault.jpg)](https://youtu.be/9ffkTs5PXz8)
+
+[Watch the demo on YouTube](https://youtu.be/9ffkTs5PXz8)
