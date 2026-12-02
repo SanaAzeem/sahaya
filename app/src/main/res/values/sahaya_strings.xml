@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sahaya_accessibility_description">Lets Sahaya notice 3 quick volume-down presses to start an emergency alert. It does not read your screen or any other key.</string>
+</resources>
